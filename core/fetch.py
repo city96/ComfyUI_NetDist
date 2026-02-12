@@ -4,6 +4,7 @@ import torch
 import requests
 import numpy as np
 from PIL import Image
+from .utils import get_auth_headers
 
 POLLING = 0.5
 
@@ -15,10 +16,11 @@ def get_job_output(inputs, outputs):
 			break
 	return outputs[output_id].get("images", [])
 
-def wait_for_job(remote_url, job_id):
+def wait_for_job(remote_url, remote_bearer_token, job_id):
 	fail = 0
+	headers = get_auth_headers(remote_bearer_token)
 	while fail <= 3:
-		r = requests.get(f"{remote_url}/history", timeout=4)
+		r = requests.get(f"{remote_url}/history", headers=headers, timeout=4)
 		try:
 			r.raise_for_status()
 		except Exception as e:
@@ -40,7 +42,7 @@ def wait_for_job(remote_url, job_id):
 		time.sleep(POLLING)
 	raise OSError("Failed to fetch image from remote client!")
 
-def fetch_from_remote(remote_url, job_id):
+def fetch_from_remote(remote_url, remote_bearer_token, job_id):
 	def img_to_torch(img):
 		image = img.convert("RGB")
 		image = np.array(image).astype(np.float32) / 255.0
@@ -51,10 +53,11 @@ def fetch_from_remote(remote_url, job_id):
 		return None
 
 	images = []
-	for i in wait_for_job(remote_url, job_id):
+	headers = get_auth_headers(remote_bearer_token)
+	for i in wait_for_job(remote_url, remote_bearer_token, job_id):
 		img_url = f"{remote_url}/view?filename={i['filename']}&subfolder={i['subfolder']}&type={i['type']}"
 
-		ir = requests.get(img_url, stream=True, timeout=16)
+		ir = requests.get(img_url, headers=headers, stream=True, timeout=16)
 		ir.raise_for_status()
 		img = Image.open(ir.raw)
 		images.append(img_to_torch(img))
